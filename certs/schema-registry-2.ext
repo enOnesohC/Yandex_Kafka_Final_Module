@@ -1,0 +1,4 @@
+subjectAltName   = DNS:schema-registry-2
+keyUsage         = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth, clientAuth
+basicConstraints = CA:FALSE

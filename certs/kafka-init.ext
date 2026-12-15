@@ -1,0 +1,4 @@
+subjectAltName=DNS:kafka-init
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth,clientAuth
+basicConstraints=CA:FALSE

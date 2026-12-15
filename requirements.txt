@@ -1,0 +1,11 @@
+confluent_kafka
+certifi
+authlib
+httpx
+cachetools
+attrs
+jsonschema
+psycopg[binary]
+aiokafka
+faust-streaming
+python-schema-registry-client[faust]

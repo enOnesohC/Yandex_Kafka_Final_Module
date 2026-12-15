@@ -1,0 +1,105 @@
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+hostPort: kafka-0-2:9999
+
+rules:
+  # ==================== CONTROLLER ====================
+  - pattern: 'kafka.controller<type=KafkaController, name=(.+)><>Value'
+    name: 'kafka_controller_$1'
+    type: GAUGE
+
+  - pattern: 'kafka.controller<type=ControllerStats, name=(.+)><>Count'
+    name: 'kafka_controller_$1_total'
+    type: COUNTER
+  - pattern: 'kafka.controller<type=ControllerStats, name=(.+)><>(\w+)'
+    name: 'kafka_controller_$1_$2'
+    type: GAUGE
+
+  # ==================== REPLICA ====================
+  - pattern: 'kafka.server<type=ReplicaManager, name=(.+)><>Value'
+    name: 'kafka_server_replicamanager_$1'
+    type: GAUGE
+  - pattern: 'kafka.server<type=ReplicaManager, name=(.+)><>(\w+)'
+    name: 'kafka_server_replicamanager_$1_$2'
+    type: GAUGE
+
+  # ==================== KAFKA SERVER ====================
+  - pattern: 'kafka.server<type=KafkaServer, name=(.+)><>Value'
+    name: 'kafka_server_kafkaserver_$1'
+    type: GAUGE
+
+  # ==================== BROKER TOPIC (с topic — ДО правила без topic) ====================
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=(.+), topic=(.+)><>Count'
+    name: 'kafka_server_brokertopicmetrics_$1_total'
+    labels:
+      topic: '$2'
+    type: COUNTER
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=(.+), topic=(.+)><>(\w+)'
+    name: 'kafka_server_brokertopicmetrics_$1_$3'
+    labels:
+      topic: '$2'
+    type: GAUGE
+
+  # агрегат по брокеру (без topic)
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=(.+)><>Count'
+    name: 'kafka_server_brokertopicmetrics_$1_total'
+    type: COUNTER
+  - pattern: 'kafka.server<type=BrokerTopicMetrics, name=(.+)><>(\w+)'
+    name: 'kafka_server_brokertopicmetrics_$1_$2'
+    type: GAUGE
+
+  # ==================== LOG ====================
+  - pattern: 'kafka.log<type=Log, name=(.+), topic=(.+), partition=(.+)><>Value'
+    name: 'kafka_log_$1'
+    labels:
+      topic: '$2'
+      partition: '$3'
+    type: GAUGE
+
+  # ==================== NETWORK ====================
+  - pattern: 'kafka.network<type=RequestMetrics, name=(.+), request=(.+), version=(.+)><>Count'
+    name: 'kafka_network_requestmetrics_$1_total'
+    labels:
+      request: '$2'
+      version: '$3'
+    type: COUNTER
+
+  - pattern: 'kafka.network<type=RequestMetrics, name=(.+), request=(.+), version=(.+)><>(\w+)'
+    name: 'kafka_network_requestmetrics_$1_$4'
+    labels:
+      request: '$2'
+      version: '$3'
+    type: GAUGE
+
+  # Старые правила без version можно оставить как fallback
+  - pattern: 'kafka.network<type=RequestMetrics, name=(.+), request=(.+)><>Count'
+    name: 'kafka_network_requestmetrics_$1_total'
+    labels:
+      request: '$2'
+    type: COUNTER
+  - pattern: 'kafka.network<type=RequestMetrics, name=(.+), request=(.+)><>(\w+)'
+    name: 'kafka_network_requestmetrics_$1_$3'
+    labels:
+      request: '$2'
+    type: GAUGE
+
+  # ==================== JVM ====================
+  - pattern: 'java.lang<type=Memory><HeapMemoryUsage>(\w+)'
+    name: 'jvm_memory_heap_$1'
+    type: GAUGE
+  - pattern: 'java.lang<type=Memory><NonHeapMemoryUsage>(\w+)'
+    name: 'jvm_memory_nonheap_$1'
+    type: GAUGE
+  - pattern: 'java.lang<type=GarbageCollector, name=(.+)><>CollectionCount'
+    name: 'jvm_gc_collection_count'
+    labels:
+      gc: '$1'
+    type: COUNTER
+  - pattern: 'java.lang<type=GarbageCollector, name=(.+)><>CollectionTime'
+    name: 'jvm_gc_collection_time_ms'
+    labels:
+      gc: '$1'
+    type: COUNTER
+
+  # ==================== SAFETY NET ====================
+  - pattern: '.*'

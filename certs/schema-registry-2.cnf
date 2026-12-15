@@ -1,0 +1,16 @@
+[req]
+distinguished_name = dn
+req_extensions     = v3_req
+prompt             = no
+
+[dn]
+C  = US
+OU = Kafka
+O  = MyCompany
+CN = schema-registry-2
+
+[v3_req]
+subjectAltName   = DNS:schema-registry-2
+keyUsage         = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth, clientAuth
+basicConstraints = CA:FALSE

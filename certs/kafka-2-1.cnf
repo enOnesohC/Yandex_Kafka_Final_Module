@@ -1,0 +1,21 @@
+[req]
+distinguished_name = dn
+req_extensions     = v3_req
+prompt             = no
+
+[dn]
+CN = kafka-2-1
+O  = MyCompany
+OU = Kafka
+C  = US
+
+[v3_req]
+basicConstraints = CA:FALSE
+keyUsage         = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth, clientAuth
+subjectAltName   = @alt_names
+
+[alt_names]
+DNS.1 = kafka-2-1
+DNS.2 = localhost
+IP.1  = 127.0.0.1

@@ -1,0 +1,10 @@
+python ClientAPI.py find_product --user "test" --product 'Пылесос вертикальный AirClean X2'
+
+python ClientAPI.py get_recomendations --value test
+
+python ./LeadListProducts.py add_product --product 'Книга «Мастер и Маргарита» (подарочное издание)'
+
+docker exec -it postgres psql -h 127.0.0.1 -U postgres-user -d shop
+
+select * from products;
+select * from recomends;

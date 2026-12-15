@@ -1,0 +1,12 @@
+faust-streaming==0.11.*
+aiokafka>=0.9.0,<0.11.0
+python-schema-registry-client[faust]
+confluent_kafka
+certifi
+authlib
+httpx
+cachetools
+attrs
+jsonschema
+psycopg[binary]
+aiokafka

@@ -1,0 +1,24 @@
+{
+  "name": "jdbc-sink-filtered-products",
+  "config": {
+    "connector.class": "io.confluent.connect.jdbc.JdbcSinkConnector",
+    "tasks.max": "1",
+    "topics": "filtered_products",
+    "table.name.format": "products",
+
+    "connection.url": "jdbc:postgresql://postgres:5432/shop",
+    "connection.user": "postgres-user",
+    "connection.password": "postgres-pw",
+
+    "insert.mode": "upsert",
+    "pk.mode": "record_value",
+    "pk.fields": "product_id",
+
+    "value.converter": "io.confluent.connect.json.JsonSchemaConverter",
+    "value.converter.schema.registry.url": "http://schema-registry-1:8081",
+    "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+
+    "auto.create": "false",
+    "auto.evolve": "false"
+  }
+}
