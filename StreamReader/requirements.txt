@@ -10,3 +10,5 @@ attrs
 jsonschema
 psycopg[binary]
 aiokafka
+asyncpg
+psycopg2

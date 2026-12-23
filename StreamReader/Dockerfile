@@ -7,7 +7,6 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY requirements.txt .
-COPY badProducts.txt .
 COPY LeadListProducts.py .
 COPY json-shema.json .
 RUN pip install --no-cache-dir -r requirements.txt

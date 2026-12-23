@@ -1,11 +1,13 @@
 import argparse
 import json
 import uuid
-
 import psycopg
 import asyncio
 import os
 from confluent_kafka import Producer, serialization
+import urllib.request
+
+KSQLDB_URL = os.getenv("KSQLDB_URL", "http://localhost:8088")
 
 
 def _ssl_config() -> dict:
@@ -33,7 +35,7 @@ class ClientAPI(Producer):
     def __init__(self):
         bootstrap_servers = os.getenv(
             "KAFKA_PRODUCER_BROKERS",
-            "localhost:9094,localhost:9095,localhost:9096",
+            "127.0.0.1:9094,127.0.0.1:9095,127.0.0.1:9096",
         )
         conf = {
             "bootstrap.servers": bootstrap_servers,
@@ -63,6 +65,75 @@ class ClientAPI(Producer):
         "host=localhost port=5432 dbname=shop user=postgres-user password=postgres-pw",
     )
 
+    def _get_user_tags_from_ksql(self, username: str) -> list[str]:
+        safe_user = username.replace("'", "''")
+        sql = f"SELECT all_tags FROM user_tags WHERE username = '{safe_user}';"
+        payload = json.dumps({
+            "ksql": sql,
+            "streamsProperties": {},
+        }).encode("utf-8")
+
+        req = urllib.request.Request(
+            f"{KSQLDB_URL}/query",
+            data=payload,
+            headers={
+                "Content-Type": "application/vnd.ksql.v1+json; charset=utf-8",
+                "Accept": "application/vnd.ksql.v1+json",
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                body = resp.read().decode("utf-8")
+        except Exception as e:
+            print(f"[ksqlDB] query error: {e}")
+            return []
+
+        # ksqlDB /query может вернуть:
+        #   1) единый JSON-массив: [{"header":...}, {"row":...}]
+        #   2) NDJSON: по одному объекту на строку
+        # Пробуем сначала как единый JSON.
+        items: list = []
+        try:
+            parsed = json.loads(body)
+            if isinstance(parsed, list):
+                items = parsed
+            elif isinstance(parsed, dict):
+                items = [parsed]
+        except json.JSONDecodeError:
+            for line in body.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(obj, list):
+                    items.extend(obj)
+                elif isinstance(obj, dict):
+                    items.append(obj)
+
+        tags: list[str] = []
+        for obj in items:
+            if not isinstance(obj, dict):
+                continue
+            if obj.get("@type") == "statement_error":
+                print(f"[ksqlDB] statement_error: {obj.get('message')}")
+                return []
+            row = obj.get("row")
+            if not row:
+                continue
+            cols = row.get("columns") or []
+            # Для SELECT all_tags: cols = [ ["tag1","tag2",...] ]
+            # Для SELECT *:        cols = [ "alice", ["tag1","tag2",...] ]
+            for col in cols:
+                if isinstance(col, list):
+                    tags.extend(str(t) for t in col)
+                    break
+        return tags
+
     async def _find_product_async(self, value: str) -> str | None:
         async with await psycopg.AsyncConnection.connect(self.CONNINFO) as aconn:
             async with aconn.cursor() as cur:
@@ -78,20 +149,12 @@ class ClientAPI(Producer):
         return asyncio.run(self._find_product_async(product))
 
     async def _get_recomendations_async(self, value: str) -> list[str]:
+        user_tags = set(self._get_user_tags_from_ksql(value))
+        if not user_tags:
+            return []
+
         async with await psycopg.AsyncConnection.connect(self.CONNINFO) as aconn:
             async with aconn.cursor() as cur:
-                await cur.execute(
-                    "SELECT recomendations FROM recomends WHERE username = %s LIMIT 1;",
-                    (value,),
-                )
-                row = await cur.fetchone()
-                if not row or not row[0]:
-                    return []
-                try:
-                    user_tags = set(json.loads(row[0]))
-                except Exception:
-                    return []
-
                 await cur.execute(
                     "SELECT name, tags FROM products WHERE tags IS NOT NULL;"
                 )

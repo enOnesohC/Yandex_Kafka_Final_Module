@@ -33,7 +33,7 @@ x-kafka-common-1: &kafka-common-1
     KAFKA_CFG_ALLOW_EVERYONE_IF_NO_ACL_FOUND: "false"
     # Для dev-простоты все сервисы — суперпользователи.
     # В продакшене: оставить только брокеров, остальным выдать явные ACL через kafka-acls.sh
-    KAFKA_CFG_SUPER_USERS: "User:kafka-0-1;User:kafka-1-1;User:kafka-2-1;User:kafka-0-2;User:kafka-1-2;User:kafka-2-2;User:schema-registry-1;User:schema-registry-2;User:connect;User:mirrormaker;User:kafka-init;User:filter-service;User:recomendation-service;User:ui-1;User:ui-2"
+    KAFKA_CFG_SUPER_USERS: "User:kafka-0-1;User:kafka-1-1;User:kafka-2-1"
   networks:
     - proxynet
 
@@ -69,7 +69,7 @@ x-kafka-common-2: &kafka-common-2
     # --- ACL ---
     KAFKA_CFG_AUTHORIZER_CLASS_NAME: "org.apache.kafka.metadata.authorizer.StandardAuthorizer"
     KAFKA_CFG_ALLOW_EVERYONE_IF_NO_ACL_FOUND: "false"
-    KAFKA_CFG_SUPER_USERS: "User:kafka-0-1;User:kafka-1-1;User:kafka-2-1;User:kafka-0-2;User:kafka-1-2;User:kafka-2-2;User:schema-registry-1;User:schema-registry-2;User:connect;User:mirrormaker;User:kafka-init;User:filter-service;User:recomendation-service;User:ui-1;User:ui-2"
+    KAFKA_CFG_SUPER_USERS: "User:kafka-0-2;User:kafka-1-2;User:kafka-2-2"
   networks:
     - proxynet
 
@@ -222,15 +222,6 @@ services:
       KAFKA_CFG_ADVERTISED_LISTENERS: "INTERNAL://kafka-2-2:9092,EXTERNAL://127.0.0.1:9196"
       JMX_PORT: "9999"
       KAFKA_JMX_HOSTNAME: "kafka-2-2"
-      KAFKA_JMX_OPTS: >-
-        -Dcom.sun.management.jmxremote=true
-        -Dcom.sun.management.jmxremote.authenticate=false
-        -Dcom.sun.management.jmxremote.ssl=false
-        -Dcom.sun.management.jmxremote.port=9999
-        -Dcom.sun.management.jmxremote.rmi.port=9999
-        -Dcom.sun.management.jmxremote.local.only=false
-        -Djava.rmi.server.hostname=kafka-2-2
-        -Djava.net.preferIPv4Stack=true
     volumes:
       - kafka_2_2_data:/bitnami/kafka
       - ./certs/kafka-2-2.keystore.jks:/opt/bitnami/kafka/config/certs/kafka.keystore.jks:ro
@@ -252,8 +243,8 @@ services:
       SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL: "SSL"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_KEYSTORE_TYPE: "JKS"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_KEYSTORE_LOCATION: "/opt/bitnami/schema-registry/certs/ssl.keystore.jks"
-      SCHEMA_REGISTRY_KAFKASTORE_SSL_KEYSTORE_PASSWORD: "password"
-      SCHEMA_REGISTRY_KAFKASTORE_SSL_KEY_PASSWORD: "password"
+      SCHEMA_REGISTRY_KAFKA_KEYSTORE_PASSWORD: "password"
+      SCHEMA_REGISTRY_KAFKA_KEY_PASSWORD: "password"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_TYPE: "JKS"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_LOCATION: "/opt/bitnami/schema-registry/certs/ssl.truststore.jks"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_PASSWORD: "password"
@@ -266,19 +257,10 @@ services:
       SCHEMA_REGISTRY_SSL_TRUSTSTORE_LOCATION: "/opt/bitnami/schema-registry/certs/ssl.truststore.jks"
       SCHEMA_REGISTRY_SSL_TRUSTSTORE_PASSWORD: "password"
 
-      SCHEMA_REGISTRY_OPTS: >-
-        -Djavax.net.ssl.trustStore=/opt/bitnami/schema-registry/certs/ssl.truststore.jks
-        -Djavax.net.ssl.trustStorePassword=password
-        -Djavax.net.ssl.trustStoreType=JKS
-        -Djavax.net.ssl.keyStore=/opt/bitnami/schema-registry/certs/ssl.keystore.jks
-        -Djavax.net.ssl.keyStorePassword=password
-        -Djavax.net.ssl.keyStoreType=JKS
-        -Djavax.net.debug=ssl:handshake:verbose
 
     volumes:
-      - ./certs/schema-registry-1.keystore.jks:/opt/bitnami/schema-registry/certs/ssl.keystore.jks:ro
-      - ./certs/truststore.jks:/opt/bitnami/schema-registry/certs/ssl.truststore.jks:ro
-      - ./infra/schema-registry/schema-registry.properties:/opt/bitnami/schema-registry/etc/schema-registry/schema-registry.properties:ro
+      - ./certs/schema-registry-1.keystore.jks:/opt/bitnami/schema-registry/certs/schema-registry.keystore.jks:ro
+      - ./certs/truststore.jks:/opt/bitnami/schema-registry/certs/schema-registry.truststore.jks:ro
     networks: [ proxynet ]
 
   schema-registry-2:
@@ -294,8 +276,8 @@ services:
       SCHEMA_REGISTRY_KAFKASTORE_SECURITY_PROTOCOL: "SSL"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_KEYSTORE_TYPE: "JKS"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_KEYSTORE_LOCATION: "/opt/bitnami/schema-registry/certs/ssl.keystore.jks"
-      SCHEMA_REGISTRY_KAFKASTORE_SSL_KEYSTORE_PASSWORD: "password"
-      SCHEMA_REGISTRY_KAFKASTORE_SSL_KEY_PASSWORD: "password"
+      SCHEMA_REGISTRY_KAFKA_KEYSTORE_PASSWORD: "password"
+      SCHEMA_REGISTRY_KAFKA_KEY_PASSWORD: "password"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_TYPE: "JKS"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_LOCATION: "/opt/bitnami/schema-registry/certs/ssl.truststore.jks"
       SCHEMA_REGISTRY_KAFKASTORE_SSL_TRUSTSTORE_PASSWORD: "password"
@@ -308,18 +290,9 @@ services:
       SCHEMA_REGISTRY_SSL_TRUSTSTORE_LOCATION: "/opt/bitnami/schema-registry/certs/ssl.truststore.jks"
       SCHEMA_REGISTRY_SSL_TRUSTSTORE_PASSWORD: "password"
 
-      SCHEMA_REGISTRY_OPTS: >-
-        -Djavax.net.ssl.trustStore=/opt/bitnami/schema-registry/certs/ssl.truststore.jks
-        -Djavax.net.ssl.trustStorePassword=password
-        -Djavax.net.ssl.trustStoreType=JKS
-        -Djavax.net.ssl.keyStore=/opt/bitnami/schema-registry/certs/ssl.keystore.jks
-        -Djavax.net.ssl.keyStorePassword=password
-        -Djavax.net.ssl.keyStoreType=JKS
-        -Djavax.net.debug=ssl:handshake:verbose
     volumes:
-      - ./certs/schema-registry-2.keystore.jks:/opt/bitnami/schema-registry/certs/ssl.keystore.jks:ro
-      - ./certs/truststore.jks:/opt/bitnami/schema-registry/certs/ssl.truststore.jks:ro
-      - ./infra/schema-registry/schema-registry.properties:/opt/bitnami/schema-registry/etc/schema-registry/schema-registry.properties:ro
+      - ./certs/schema-registry-2.keystore.jks:/opt/bitnami/schema-registry/certs/schema-registry.keystore.jks:ro
+      - ./certs/truststore.jks:/opt/bitnami/schema-registry/certs/schema-registry.truststore.jks:ro
     networks: [ proxynet ]
 
   # ============================================================
@@ -405,10 +378,30 @@ services:
     environment:
       KAFKA_BOOTSTRAP: "kafka-0-1:9092"
       KAFKA_CLIENT_CONFIG: "/opt/scripts/client-ssl.properties"
+      KAFKA_CLUSTER_ROLE: "source"
     volumes:
       - ./infra/kafka/init-topics.sh:/opt/scripts/init-topics.sh:ro
       - ./infra/kafka/client-ssl.properties:/opt/scripts/client-ssl.properties:ro
-      - ./certs/kafka-init.keystore.p12:/opt/bitnami/kafka/config/certs/keystore.p12:ro
+      - ./certs/kafka-0-1.keystore.p12:/opt/bitnami/kafka/config/certs/keystore.p12:ro
+      - ./certs/truststore.p12:/opt/bitnami/kafka/config/certs/truststore.p12:ro
+    networks:
+      - proxynet
+
+  kafka-init-2:
+    image: bitnamilegacy/kafka:3.7
+    depends_on:
+      - kafka-0-2
+      - kafka-1-2
+      - kafka-2-2
+    entrypoint: [ "/bin/bash", "/opt/scripts/init-topics.sh" ]
+    environment:
+      KAFKA_BOOTSTRAP: "kafka-0-2:9092"
+      KAFKA_CLIENT_CONFIG: "/opt/scripts/client-ssl.properties"
+      KAFKA_CLUSTER_ROLE: "target"
+    volumes:
+      - ./infra/kafka/init-topics.sh:/opt/scripts/init-topics.sh:ro
+      - ./infra/kafka/client-ssl.properties:/opt/scripts/client-ssl.properties:ro
+      - ./certs/kafka-0-2.keystore.p12:/opt/bitnami/kafka/config/certs/keystore.p12:ro
       - ./certs/truststore.p12:/opt/bitnami/kafka/config/certs/truststore.p12:ro
     networks:
       - proxynet
@@ -546,6 +539,7 @@ services:
     container_name: filter-service
     restart: unless-stopped
     environment:
+      KAFKA_SSL_KEYSTORE: "/certs/filter-service.keystore.p12"
       KAFKA_BROKER: "kafka-0-1:9092"
       KAFKA_PRODUCER_BROKERS: "kafka-0-1:9092,kafka-1-1:9092,kafka-2-1:9092"
       SCHEMA_REGISTRY_URL: "http://schema-registry-1:8081"
@@ -576,9 +570,9 @@ services:
     container_name: recomendation-service
     restart: unless-stopped
     environment:
-      KAFKA_BROKER: "kafka-0-1:9092"
-      KAFKA_PRODUCER_BROKERS: "kafka-0-1:9092,kafka-1-1:9092,kafka-2-1:9092"
-      SCHEMA_REGISTRY_URL: "http://schema-registry-1:8081"
+      KAFKA_BROKER: "kafka-0-2:9092"
+      KAFKA_PRODUCER_BROKERS: "kafka-0-2:9092,kafka-1-2:9092,kafka-2-2:9092"
+      SCHEMA_REGISTRY_URL: "http://schema-registry-2:8081"
       PG_CONNINFO: "host=postgres port=5432 dbname=shop user=postgres-user password=postgres-pw"
 
       # PEM для faust
@@ -594,15 +588,130 @@ services:
       - ./certs/recomendation-service.keystore.p12:/certs/recomendation-service.keystore.p12:ro
       - ./certs/truststore.p12:/certs/truststore.p12:ro
     depends_on:
-      kafka-init:
+      kafka-init-2:
         condition: service_completed_successfully
     networks:
       - proxynet
 
   # ============================================================
+  # ksqlDB
+  # ============================================================
+  ksqldb-server:
+    image: confluentinc/ksqldb-server:0.29.0
+    hostname: ksqldb-server
+    container_name: ksqldb-server
+    restart: unless-stopped
+    depends_on:
+      kafka-init-2:
+        condition: service_completed_successfully
+      kafka-0-2:
+        condition: service_started
+      kafka-1-2:
+        condition: service_started
+      kafka-2-2:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8088:8088"
+    environment:
+      KSQL_BOOTSTRAP_SERVERS: "kafka-0-2:9092,kafka-1-2:9092,kafka-2-2:9092"
+      KSQL_LISTENERS: "http://0.0.0.0:8088"
+
+      # глобальный SSL для всех клиентов ksqlDB (producer, consumer, admin)
+      KSQL_SECURITY_PROTOCOL: "SSL"
+      KSQL_SSL_KEYSTORE_LOCATION: "/certs/ksqldb.keystore.p12"
+      KSQL_SSL_KEYSTORE_PASSWORD: "password"
+      KSQL_SSL_KEYSTORE_TYPE: "PKCS12"
+      KSQL_SSL_KEY_PASSWORD: "password"
+      KSQL_SSL_TRUSTSTORE_LOCATION: "/certs/truststore.p12"
+      KSQL_SSL_TRUSTSTORE_PASSWORD: "password"
+      KSQL_SSL_TRUSTSTORE_TYPE: "PKCS12"
+      KSQL_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+
+      KSQL_KSQL_SERVICE_ID: "ksql_service_1"
+      KSQL_KSQL_STREAMS_REPLICATION_FACTOR: "3"
+      KSQL_KSQL_INTERNAL_TOPIC_REPLICAS: "3"
+      KSQL_KSQL_SINK_REPLICAS: "3"
+      KSQL_KSQL_LOGGING_PROCESSING_STREAM_AUTO_CREATE: "false"
+      KSQL_KSQL_LOGGING_PROCESSING_TOPIC_AUTO_CREATE: "false"
+
+      # ── SSL для producer ────────────────────────────────
+      KSQL_KSQL_STREAMS_PRODUCER_SECURITY_PROTOCOL: "SSL"
+      KSQL_KSQL_STREAMS_PRODUCER_SSL_KEYSTORE_LOCATION: "/certs/ksqldb.keystore.p12"
+      KSQL_KSQL_STREAMS_PRODUCER_SSL_KEYSTORE_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_PRODUCER_SSL_KEYSTORE_TYPE: "PKCS12"
+      KSQL_KSQL_STREAMS_PRODUCER_SSL_KEY_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_PRODUCER_SSL_TRUSTSTORE_LOCATION: "/certs/truststore.p12"
+      KSQL_KSQL_STREAMS_PRODUCER_SSL_TRUSTSTORE_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_PRODUCER_SSL_TRUSTSTORE_TYPE: "PKCS12"
+      KSQL_KSQL_STREAMS_PRODUCER_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+
+      # ── SSL для consumer ────────────────────────────────
+      KSQL_KSQL_STREAMS_CONSUMER_SECURITY_PROTOCOL: "SSL"
+      KSQL_KSQL_STREAMS_CONSUMER_SSL_KEYSTORE_LOCATION: "/certs/ksqldb.keystore.p12"
+      KSQL_KSQL_STREAMS_CONSUMER_SSL_KEYSTORE_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_CONSUMER_SSL_KEYSTORE_TYPE: "PKCS12"
+      KSQL_KSQL_STREAMS_CONSUMER_SSL_KEY_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_CONSUMER_SSL_TRUSTSTORE_LOCATION: "/certs/truststore.p12"
+      KSQL_KSQL_STREAMS_CONSUMER_SSL_TRUSTSTORE_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_CONSUMER_SSL_TRUSTSTORE_TYPE: "PKCS12"
+      KSQL_KSQL_STREAMS_CONSUMER_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+
+      # ── SSL для admin (создание internal-топиков) ───────
+      KSQL_KSQL_STREAMS_ADMIN_SECURITY_PROTOCOL: "SSL"
+      KSQL_KSQL_STREAMS_ADMIN_SSL_KEYSTORE_LOCATION: "/certs/ksqldb.keystore.p12"
+      KSQL_KSQL_STREAMS_ADMIN_SSL_KEYSTORE_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_ADMIN_SSL_KEYSTORE_TYPE: "PKCS12"
+      KSQL_KSQL_STREAMS_ADMIN_SSL_KEY_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_ADMIN_SSL_TRUSTSTORE_LOCATION: "/certs/truststore.p12"
+      KSQL_KSQL_STREAMS_ADMIN_SSL_TRUSTSTORE_PASSWORD: "password"
+      KSQL_KSQL_STREAMS_ADMIN_SSL_TRUSTSTORE_TYPE: "PKCS12"
+      KSQL_KSQL_STREAMS_ADMIN_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: ""
+
+
+      KSQL_OPTS: >-
+        -Djavax.net.debug=ssl:handshake
+
+    volumes:
+      - ./certs/ksqldb.keystore.p12:/certs/ksqldb.keystore.p12:ro
+      - ./certs/truststore.p12:/certs/truststore.p12:ro
+    networks:
+      - proxynet
+
+  ksqldb-cli:
+    image: confluentinc/ksqldb-cli:0.29.0
+    container_name: ksqldb-cli
+    depends_on:
+      - ksqldb-server
+    entrypoint: /bin/sh
+    tty: true
+    networks:
+      - proxynet
+
+  ksqldb-init:
+    image: alpine:3.19
+    container_name: ksqldb-init
+    depends_on:
+      ksqldb-server:
+        condition: service_started
+      kafka-init-2:
+        condition: service_completed_successfully
+    volumes:
+      - ./infra/ksqldb/init-ksqldb.sh:/init-ksqldb.sh:ro
+    entrypoint: [ "/bin/sh", "-c" ]
+    command: >
+      "apk add --no-cache curl python3 bash &&
+       bash /init-ksqldb.sh"
+    environment:
+      KSQL_URL: "http://ksqldb-server:8088"
+    networks:
+      - proxynet
+    restart: "no"
+
+  # ============================================================
   # МОНИТОРИНГ
   # ============================================================
   grafana:
+    profiles: ["monitoring"]
     image: "grafana/grafana:${GRAFANA_VERSION}"
     restart: unless-stopped
     ports:
@@ -621,6 +730,7 @@ services:
       - proxynet
 
   prometheus:
+    profiles: ["monitoring"]
     image: "prom/prometheus:${PROMETHEUS_VERSION}"
     restart: unless-stopped
     ports:
@@ -634,6 +744,7 @@ services:
       - proxynet
 
   loki:
+    profiles: ["monitoring"]
     image: grafana/loki:2.9.0
     restart: unless-stopped
     ports:
@@ -645,6 +756,7 @@ services:
       - proxynet
 
   promtail:
+    profiles: ["monitoring"]
     image: grafana/promtail:2.9.0
     restart: unless-stopped
     volumes:
@@ -658,6 +770,7 @@ services:
 
   # JMX-экспортеры (подключаются к локальному JMX брокера, TLS не нужен)
   jmx-kafka-0-1:
+    profiles: ["monitoring"]
     image: "sscaling/jmx-prometheus-exporter"
     restart: unless-stopped
     ports:
@@ -674,6 +787,7 @@ services:
       - proxynet
 
   jmx-kafka-1-1:
+    profiles: ["monitoring"]
     image: "sscaling/jmx-prometheus-exporter"
     restart: unless-stopped
     ports:
@@ -690,6 +804,7 @@ services:
       - proxynet
 
   jmx-kafka-2-1:
+    profiles: ["monitoring"]
     image: "sscaling/jmx-prometheus-exporter"
     restart: unless-stopped
     ports:
@@ -706,6 +821,7 @@ services:
       - proxynet
 
   jmx-kafka-0-2:
+    profiles: ["monitoring"]
     image: "sscaling/jmx-prometheus-exporter"
     restart: unless-stopped
     ports:
@@ -722,6 +838,7 @@ services:
       - proxynet
 
   jmx-kafka-1-2:
+    profiles: ["monitoring"]
     image: "sscaling/jmx-prometheus-exporter"
     restart: unless-stopped
     ports:
@@ -738,6 +855,7 @@ services:
       - proxynet
 
   jmx-kafka-2-2:
+    profiles: ["monitoring"]
     image: "sscaling/jmx-prometheus-exporter"
     restart: unless-stopped
     ports:
@@ -750,6 +868,21 @@ services:
     container_name: jmx-kafka-2-2
     depends_on:
       - kafka-2-2
+    networks:
+      - proxynet
+
+  alertmanager:
+    profiles: ["monitoring"]
+    image: prom/alertmanager:v0.28.1
+    container_name: alertmanager
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./infra/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    command:
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
     networks:
       - proxynet
 

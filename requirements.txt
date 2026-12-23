@@ -9,3 +9,5 @@ psycopg[binary]
 aiokafka
 faust-streaming
 python-schema-registry-client[faust]
+asyncpg
+psycopg2

@@ -1,16 +1,17 @@
 import os
 import ssl
 import json
+import time
+import asyncio
 from pathlib import Path
 from uuid import uuid4
 
+import asyncpg
 import faust
 from confluent_kafka import Producer
 from confluent_kafka.serialization import SerializationContext, MessageField
 from confluent_kafka.schema_registry import SchemaRegistryClient, Schema
 from confluent_kafka.schema_registry.json_schema import JSONSerializer
-
-from LeadListProducts import read_products
 
 
 def _build_broker() -> str:
@@ -18,7 +19,7 @@ def _build_broker() -> str:
     return raw if "://" in raw else f"kafka://{raw}"
 
 
-def _build_ssl_context() -> ssl.SSLContext:           # ← NEW
+def _build_ssl_context() -> ssl.SSLContext:
     """SSL context для faust/aiokafka (PEM-файлы)."""
     ca   = os.getenv("KAFKA_SSL_CAFILE",   "/certs/ca.crt")
     cert = os.getenv("KAFKA_SSL_CERTFILE", "/certs/filter-service.crt")
@@ -62,7 +63,6 @@ class ProducerObj(Producer):
             "SCHEMA_REGISTRY_URL", "http://schema-registry-1:8081"
         )
 
-        # ← CHANGED: SSL для confluent_kafka (librdkafka)
         super().__init__({
             "bootstrap.servers": bootstrap_servers,
             "security.protocol": "SSL",
@@ -118,21 +118,86 @@ class Product(faust.Record):
     updated_at: str = None
 
 
-# ← CHANGED: добавляем broker_credentials с SSLContext
+# ─────────────────────────────────────────────────────────────
+#  Проверка блокированных товаров по таблице bad_products
+# ─────────────────────────────────────────────────────────────
+class BadProductsChecker:
+    """
+    Кэш product_id из таблицы bad_products.
+
+    - один пул asyncpg на процесс;
+    - выборка из Postgres раз в `refresh_interval` секунд;
+    - между обновлениями — O(1) проверка по set;
+    - ленивый старт (первый вызов is_blocked инициализирует пул).
+    """
+
+    def __init__(self, dsn: str, refresh_interval: float = 30.0):
+        self.dsn = dsn
+        self.refresh_interval = refresh_interval
+        self._pool: "asyncpg.Pool | None" = None
+        self._cache: set[str] = set()
+        self._last_refresh: float = 0.0
+        self._lock = asyncio.Lock()
+
+    async def start(self):
+        if self._pool is not None:
+            return
+        last_err = None
+        for attempt in range(30):  # ~60 секунд ожидания postgres
+            try:
+                self._pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=5)
+                await self._refresh(force=True)
+                return
+            except Exception as e:
+                last_err = e
+                print(f"[BAD_PRODUCTS] connect attempt {attempt + 1} failed: {e!r}")
+                await asyncio.sleep(2)
+        raise RuntimeError(f"Could not connect to postgres: {last_err!r}")
+
+    async def stop(self):
+        if self._pool is not None:
+            await self._pool.close()
+            self._pool = None
+
+    async def is_blocked(self, product_id: str | None) -> bool:
+        if not product_id:
+            return False
+        if self._pool is None:
+            await self.start()
+        if time.monotonic() - self._last_refresh > self.refresh_interval:
+            await self._refresh()
+        return product_id in self._cache
+
+    async def _refresh(self, force: bool = False):
+        async with self._lock:
+            now = time.monotonic()
+            if not force and now - self._last_refresh <= self.refresh_interval:
+                return
+            async with self._pool.acquire() as conn:
+                rows = await conn.fetch("SELECT product_id FROM bad_products")
+            self._cache = {r["product_id"] for r in rows if r["product_id"]}
+            self._last_refresh = time.monotonic()
+            print(f"[BAD_PRODUCTS] refreshed, {len(self._cache)} blocked ids")
+
+
+PG_CONNINFO = os.getenv(
+    "PG_CONNINFO",
+    "host=postgres port=5432 dbname=shop user=postgres-user password=postgres-pw",
+)
+
 app = faust.App(
     "filtered_products",
     broker=_build_broker(),
     broker_credentials=_build_ssl_context(),
     key_type=str,
+    topic_allow_declare=False,   # не создавать топики автоматически
+    topic_disable_leader=True,   # не создавать <app>-__assignor-__leader
 )
 
 products_topic = app.topic("products", key_type=str)
 
 filtered_producer = ProducerObj("filtered_products")
-
-
-def get_blocked() -> set[str]:
-    return {str(p).strip().lower() for p in read_products()}
+bad_products = BadProductsChecker(PG_CONNINFO)
 
 
 @app.agent(products_topic)
@@ -147,16 +212,18 @@ async def filter_products(stream):
                 print(f"[SKIP] unexpected type: {type(message)}")
                 continue
 
-            blocked = get_blocked()
-            name = (data.get("name") or "").strip().lower()
-            if name and name in blocked:
+            product_id = data.get("product_id")
+
+            # ── блокировка по product_id через bad_products ──
+            if await bad_products.is_blocked(product_id):
+                print(f"[SKIP] blocked product_id={product_id}")
                 continue
 
             price = data.get("price") or {}
             stock = data.get("stock") or {}
 
             flat = {
-                "product_id":      data.get("product_id"),
+                "product_id":      product_id,
                 "sku":             data.get("sku"),
                 "store_id":        data.get("store_id"),
                 "name":            data.get("name"),

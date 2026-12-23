@@ -2,70 +2,100 @@ import argparse
 import os
 import sys
 
-FILE_PATH = "badProducts.txt"
-SEPARATOR = ";"
+import psycopg2
+
+
+PG_CONNINFO = os.getenv(
+    "PG_CONNINFO",
+    "host=localhost port=5432 dbname=shop user=postgres-user password=postgres-pw",
+)
+
+
+def _connect():
+    return psycopg2.connect(PG_CONNINFO)
 
 
 def read_products() -> list[str]:
-    """Читает товары из файла. Возвращает список наименований."""
-    if not os.path.exists(FILE_PATH):
+    """Возвращает все product_id из таблицы bad_products (по порядку id)."""
+    try:
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT product_id FROM bad_products ORDER BY id")
+                return [row[0] for row in cur.fetchall()]
+    except psycopg2.Error as e:
+        print(f"Ошибка подключения к БД: {e}")
         return []
 
-    with open(FILE_PATH, "r", encoding="utf-8") as f:
-        content = f.read().strip()
 
-    if not content:
-        return []
-
-    # Убираем пустые элементы, если есть лишние точки с запятой
-    return [p.strip() for p in content.split(SEPARATOR) if p.strip()]
-
-
-def write_products(products: list[str]) -> None:
-    """Записывает список товаров в файл."""
-    with open(FILE_PATH, "w", encoding="utf-8") as f:
-        f.write(SEPARATOR.join(products))
-
-
-def add_product(product: str) -> None:
-    products = read_products()
-
-    if product in products:
-        print(f"Продукт уже есть в списке: {product}")
-        return
-
-    products.append(product)
-    write_products(products)
-    print(f"Добавлен продукт: {product}")
-    print(f"Текущий список: {SEPARATOR.join(products)}")
-
-
-def delete_product(product: str) -> None:
-    products = read_products()
-
-    if product not in products:
-        print(f"Продукт не найден: {product}")
+def add_product(product_id: str) -> None:
+    """Добавляет product_id в bad_products, если его ещё нет."""
+    try:
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM bad_products WHERE product_id = %s",
+                    (product_id,),
+                )
+                if cur.fetchone():
+                    print(f"Продукт уже есть в списке: {product_id}")
+                    return
+                cur.execute(
+                    "INSERT INTO bad_products (product_id) VALUES (%s)",
+                    (product_id,),
+                )
+            conn.commit()
+    except psycopg2.Error as e:
+        print(f"Ошибка БД: {e}")
         sys.exit(1)
 
-    products.remove(product)
-    write_products(products)
-    print(f"Удалён продукт: {product}")
-    print(f"Текущий список: {SEPARATOR.join(products)}")
+    print(f"Добавлен продукт: {product_id}")
+    current = read_products()
+    print(f"Текущий список ({len(current)}): {', '.join(current)}")
+
+
+def delete_product(product_id: str) -> None:
+    """Удаляет product_id из bad_products (все совпадения)."""
+    try:
+        with _connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM bad_products WHERE product_id = %s RETURNING id",
+                    (product_id,),
+                )
+                deleted = cur.fetchall()
+            conn.commit()
+    except psycopg2.Error as e:
+        print(f"Ошибка БД: {e}")
+        sys.exit(1)
+
+    if not deleted:
+        print(f"Продукт не найден: {product_id}")
+        sys.exit(1)
+
+    print(f"Удалён продукт: {product_id} (строк: {len(deleted)})")
+    current = read_products()
+    print(f"Текущий список ({len(current)}): {', '.join(current)}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Управление списком продуктов в list.txt"
+        description="Управление списком заблокированных product_id в таблице bad_products"
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    # add_product
-    add_parser = subparsers.add_parser("add_product", help="Добавить продукт")
-    add_parser.add_argument("--product", required=True, help="Наименование продукта")
+    add_parser = subparsers.add_parser("add_product", help="Добавить product_id")
+    add_parser.add_argument(
+        "--product",
+        required=True,
+        help="product_id товара (то, что хранится в products.product_id / bad_products.product_id)",
+    )
 
-    # delete_product
-    del_parser = subparsers.add_parser("delete_product", help="Удалить продукт")
-    del_parser.add_argument("--product", required=True, help="Наименование продукта")
+    del_parser = subparsers.add_parser("delete_product", help="Удалить product_id")
+    del_parser.add_argument(
+        "--product",
+        required=True,
+        help="product_id товара",
+    )
 
     args = parser.parse_args()
 
@@ -73,6 +103,8 @@ def main() -> None:
         add_product(args.product)
     elif args.command == "delete_product":
         delete_product(args.product)
+    elif args.command == "read_products":
+        read_products()
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@
 - connector-registrator: регистрация коннекторов в брокерах
 - kafka-connect: контейнер с коннекторами kafka
 - mirrormaker: контейнер с дублированием кластера
+- ksqldb: контейнеры для работы ksqlDB
 - grafana: контейнер с grafana
 - prometheus: контейнер с prometheus
 - loki: контейнер с loki
@@ -29,14 +30,6 @@
 docker --version 
 Ожидаемый вывод: версия установленного Docker.
 
-Создать папку в корне проекта: confluent-hub-components
-
-Скачать файлы с адресов:
-https://mvnrepository.com/artifact/org.apache.kafka/connect-file/3.9.0
-https://www.confluent.io/hub/confluentinc/kafka-connect-jdbc
-https://debezium.io/documentation/reference/stable/install.html
-
-распаковать их в папку confluent-hub-components
 
 ## Шаг 2.
 
@@ -49,7 +42,9 @@ https://debezium.io/documentation/reference/stable/install.html
 ## Шаг 3.
 
 Запустите окружение, выполнив в корне проекта команду 
-*docker compose up -d*
+*docker compose --profile monitoring up -d*
+
+Запуск контейнеров может занять около 5 минут.
 
 ## Шаг 4.
 
@@ -57,14 +52,13 @@ https://debezium.io/documentation/reference/stable/install.html
 Этот запуск выполняет отправку 10 сообщений в топик products. Сообщения парсятся из файла data.txt,
 который содержит в себе 10 продуктов перечисленных через ;
 
-Этот топик читает коннектор, который проверяет отправленные продукты на чёрный список, из файла StreamReader/badProducts.txt
+Этот топик читает коннектор, который проверяет отправленные продукты на чёрный список, из таблицы bad_products БД Postgresql
 Если совпадений нет, сообщение публикуется в топик filtered_products.
 
-Содержимым файла badProducts.txt можно управлять с помощью команд:
+Управление чёрным списком осуществляется с помощью команд:
 
 *python ./LeadListProducts.py read_products*
 *python ./LeadListProducts.py add_product --product*
-*python ./LeadListProducts.py write_products --products* 
 *python ./LeadListProducts.py delete_product --product*
 
 Проверка: 
@@ -82,26 +76,23 @@ https://debezium.io/documentation/reference/stable/install.html
 ## Шаг 5.
 
 Проверка формирования рекомендаций:
-
-*python ClientAPI.py get_recomendations --value nameUser*
+    
+*python ClientAPI.py get_recomendations --value alice*
 
 Рекомендаций не должно быть, вернётся пустой список, так как это новый пользователь и для него нет информации. 
 Для появления рекомендаций необходимо выполнить поиск продукта в системе, для этого необходимо выполнить команду:
 
-*python ClientAPI.py find_product --user "nameUser" --product 'Пылесос вертикальный AirClean X2'*
+*python ClientAPI.py find_product --user alice --product "Пылесос вертикальный AirClean X2"*
+*python ClientAPI.py find_product --user alice --product "Смартфон GalaxyNova 12*
 
 Это сообщение выполнит поиск в БД и вернёт результат с найденным продуктом. Перед поиском в БД произойдёт отправка сообщения
 в брокер, что конкретный пользователь искал товар, запись про это попадёт в топик find_product
 
-К этому топику подключён коннектор, который проверяет сообщения и выполняет отправку сообщений в БД Postgresql, в таблицу recomends.
+К этому топику подключён коннектор, который извлекает теги из товара, и пишет пользователя и его теги в отдельный топик user_search_tags
+Далее, используется таблица ksqldb user_tags, которая агрегирует все теги этого пользователя. 
+При получении рекомендаций для конкретного пользователя выполняется поиск продуктов с общими тегами.
 
-*docker exec -it postgres psql -h 127.0.0.1 -U postgres-user -d shop*
-*select * from recomends;*
-
-Если после этого ещё раз выполнить команду по получению рекомендаций, то должно появиться 2 товара,
-так как эти товары имеют общий тег "бытовая техника"
-
-*python ClientAPI.py get_recomendations --value nameUser*
+Если после этого ещё раз выполнить команду по получению рекомендаций, то должны появиться товары с общими тегами
 
 ## Шаг 6.
 

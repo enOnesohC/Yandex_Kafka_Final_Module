@@ -1,5 +1,6 @@
 DROP TABLE IF EXISTS products;
 DROP TABLE IF EXISTS recomends;
+DROP TABLE IF EXISTS bad_products;
 
 CREATE TABLE products (
     -- Идентификаторы
@@ -33,9 +34,12 @@ CREATE TABLE products (
 
 );
 
-CREATE TABLE recomends (
-    username        TEXT          NOT NULL PRIMARY KEY,
-    recomendations  TEXT          NOT NULL
+CREATE TABLE bad_products (
+    id          BIGSERIAL     PRIMARY KEY,
+    product_id  TEXT          NOT NULL
 );
 
-ALTER ROLE "postgres-user" WITH SUPERUSER;
+INSERT INTO bad_products (product_id)
+VALUES
+    ('34567'),
+    ('45678');

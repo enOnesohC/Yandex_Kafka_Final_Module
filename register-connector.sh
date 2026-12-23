@@ -50,11 +50,10 @@ echo "✅ Kafka Connect доступен."
 echo ""
 
 register_connector "jdbc-sink-filtered-products"  "/config/sink-products.json"
-register_connector "jdbc-sink-recomends"          "/config/sink-recomends.json"
 
 echo "=========================================="
 echo "🎉 Готово. Статусы коннекторов:"
-for name in "jdbc-sink-filtered-products" "jdbc-sink-recomends"; do
+for name in "jdbc-sink-filtered-products"; do
   echo "--- $name ---"
   STATUS=$(curl -s -w "%{http_code}" -o /tmp/st.json "$CONNECT_URL/connectors/$name/status")
   if [ "$STATUS" = "200" ]; then
