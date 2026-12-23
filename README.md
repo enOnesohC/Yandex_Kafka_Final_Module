@@ -21,7 +21,7 @@
 - prometheus: контейнер с prometheus
 - loki: контейнер с loki
 - jmx: контейнеры со сбором метрик
-
+- alert-webhook: контейнер с оповещением
 
 ## Шаг 1.
 Проверьте, установлен ли Docker на вашем компьютере. Если нет, скачайте и установите его с официального сайта Docker.
@@ -83,7 +83,8 @@ docker --version
 Для появления рекомендаций необходимо выполнить поиск продукта в системе, для этого необходимо выполнить команду:
 
 *python ClientAPI.py find_product --user alice --product "Пылесос вертикальный AirClean X2"*
-*python ClientAPI.py find_product --user alice --product "Смартфон GalaxyNova 12*
+
+*python ClientAPI.py find_product --user alice --product "Смартфон GalaxyNova 12"*
 
 Это сообщение выполнит поиск в БД и вернёт результат с найденным продуктом. Перед поиском в БД произойдёт отправка сообщения
 в брокер, что конкретный пользователь искал товар, запись про это попадёт в топик find_product
@@ -105,3 +106,10 @@ docker --version
 Вывести Dashboard Kafka Cluster / Global HealthCheck
 
 Ожидаемый результат: должны быть активны параметры Dashboard
+
+Проверка оповещения:
+
+- остановить через Docker брокер kafka-0-1
+
+Ожидаемый результат:
+Появится POST запрос в логах контейнера alert-webhook

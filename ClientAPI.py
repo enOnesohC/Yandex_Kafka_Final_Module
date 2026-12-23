@@ -15,9 +15,9 @@ def _ssl_config() -> dict:
     SSL-конфиг для confluent_kafka (librdkafka), с дефолтами под локальный запуск с хоста.
     Все пути можно переопределить через env.
     """
-    keystore    = os.getenv("KAFKA_SSL_KEYSTORE", "certs/filter-service.keystore.p12")
+    keystore = os.getenv("KAFKA_SSL_KEYSTORE", "certs/client-api.keystore.p12")
     keystore_pw = os.getenv("KAFKA_SSL_KEYSTORE_PASSWORD", "password")
-    ca_file     = os.getenv("KAFKA_SSL_CAFILE", "certs/ca.crt")
+    ca_file = os.getenv("KAFKA_SSL_CAFILE", "certs/ca.crt")
     return {
         "security.protocol": "SSL",
         "ssl.keystore.location": keystore,
@@ -149,25 +149,56 @@ class ClientAPI(Producer):
         return asyncio.run(self._find_product_async(product))
 
     async def _get_recomendations_async(self, value: str) -> list[str]:
-        user_tags = set(self._get_user_tags_from_ksql(value))
-        if not user_tags:
+        safe = value.replace("'", "''")
+        sql = f"SELECT recomendations FROM recommendations WHERE username = '{safe}';"
+        payload = json.dumps({"ksql": sql, "streamsProperties": {}}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{KSQLDB_URL}/query",
+            data=payload,
+            headers={
+                "Content-Type": "application/vnd.ksql.v1+json; charset=utf-8",
+                "Accept": "application/vnd.ksql.v1+json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                body = resp.read().decode("utf-8")
+        except Exception as e:
+            print(f"[ksqlDB] query error: {e}")
             return []
 
-        async with await psycopg.AsyncConnection.connect(self.CONNINFO) as aconn:
-            async with aconn.cursor() as cur:
-                await cur.execute(
-                    "SELECT name, tags FROM products WHERE tags IS NOT NULL;"
-                )
-                rows = await cur.fetchall()
+        items: list = []
+        try:
+            parsed = json.loads(body)
+            items = parsed if isinstance(parsed, list) else [parsed]
+        except json.JSONDecodeError:
+            for line in body.splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(obj, list):
+                    items.extend(obj)
+                elif isinstance(obj, dict):
+                    items.append(obj)
 
-        result = []
-        for name, tags_json in rows:
-            try:
-                product_tags = set(json.loads(tags_json))
-            except Exception:
+        result: list[str] = []
+        for obj in items:
+            if not isinstance(obj, dict):
                 continue
-            if user_tags & product_tags:
-                result.append(name)
+            if obj.get("@type") == "statement_error":
+                print(f"[ksqlDB] statement_error: {obj.get('message')}")
+                return []
+            row = obj.get("row")
+            if not row:
+                continue
+            cols = row.get("columns") or []
+            if cols and isinstance(cols[0], list):
+                result.extend(str(p) for p in cols[0])
         return result
 
     def get_recomendations(self, value: str) -> list[str]:

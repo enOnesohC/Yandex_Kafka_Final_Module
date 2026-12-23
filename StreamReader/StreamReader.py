@@ -142,17 +142,14 @@ class BadProductsChecker:
     async def start(self):
         if self._pool is not None:
             return
-        last_err = None
-        for attempt in range(30):  # ~60 секунд ожидания postgres
+        while True:
             try:
                 self._pool = await asyncpg.create_pool(self.dsn, min_size=1, max_size=5)
                 await self._refresh(force=True)
                 return
             except Exception as e:
-                last_err = e
-                print(f"[BAD_PRODUCTS] connect attempt {attempt + 1} failed: {e!r}")
-                await asyncio.sleep(2)
-        raise RuntimeError(f"Could not connect to postgres: {last_err!r}")
+                print(f"[BAD_PRODUCTS] connect failed: {e!r}; retrying in 5s")
+                await asyncio.sleep(5)
 
     async def stop(self):
         if self._pool is not None:
@@ -173,11 +170,14 @@ class BadProductsChecker:
             now = time.monotonic()
             if not force and now - self._last_refresh <= self.refresh_interval:
                 return
-            async with self._pool.acquire() as conn:
-                rows = await conn.fetch("SELECT product_id FROM bad_products")
-            self._cache = {r["product_id"] for r in rows if r["product_id"]}
-            self._last_refresh = time.monotonic()
-            print(f"[BAD_PRODUCTS] refreshed, {len(self._cache)} blocked ids")
+            try:
+                async with self._pool.acquire() as conn:
+                    rows = await conn.fetch("SELECT product_id FROM bad_products")
+                self._cache = {r["product_id"] for r in rows if r["product_id"]}
+                self._last_refresh = time.monotonic()
+                print(f"[BAD_PRODUCTS] refreshed, {len(self._cache)} blocked ids")
+            except Exception as e:
+                print(f"[BAD_PRODUCTS] refresh failed (keeping stale cache): {e!r}")
 
 
 PG_CONNINFO = os.getenv(

@@ -9,3 +9,21 @@ groups:
     annotations:
       summary: "Monitor service non-operational"
       description: "Service {{ $labels.instance }} is down."
+
+  - alert: KafkaBrokerJmxScrapeFailed
+    expr: jmx_scrape_error == 1
+    for: 1m
+    labels:
+      severity: critical
+    annotations:
+      summary: "Kafka JMX scrape failed ({{ $labels.instance }})"
+      description: "jmx_exporter for {{ $labels.instance }} cannot scrape JMX — broker may be down."
+
+  - alert: KafkaActiveBrokerCountDropped
+    expr: kafka_controller_kafkacontroller_activebrokercount < 3
+    for: 1m
+    labels:
+      severity: critical
+    annotations:
+      summary: "Active broker count < 3"
+      description: "kafka_controller_kafkacontroller_activebrokercount = {{ $value }}, expected 3."

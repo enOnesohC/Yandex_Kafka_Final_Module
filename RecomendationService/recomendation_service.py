@@ -60,6 +60,8 @@ app = faust.App(
     topic_disable_leader=True,
 )
 
+app.conf.consumer_auto_offset_reset = "earliest"
+
 find_product_topic = app.topic("find_product", key_type=str)
 user_search_tags_topic = app.topic("user_search_tags", key_type=str, value_type=bytes)
 
@@ -96,3 +98,59 @@ async def process_find_product(stream):
             print(f"[OK] {username!r} -> {len(tags)} tags sent to user_search_tags")
         except Exception as e:
             print(f"[ERROR] failed to process find_product: {e!r}")
+
+user_tags_changelog_topic = app.topic("user_tags", key_type=str, value_type=bytes)
+recommendations_topic = app.topic("recommendations", key_type=str, value_type=bytes)
+
+
+async def find_products_by_tags(tags: list[str]) -> list[str]:
+    if not tags:
+        return []
+    async with await psycopg.AsyncConnection.connect(CONNINFO) as aconn:
+        async with aconn.cursor() as cur:
+            await cur.execute(
+                "SELECT name, tags FROM products WHERE tags IS NOT NULL;"
+            )
+            rows = await cur.fetchall()
+    user_tags = set(tags)
+    matched: list[str] = []
+    for name, tags_json in rows:
+        try:
+            product_tags = set(json.loads(tags_json))
+        except Exception:
+            continue
+        if user_tags & product_tags:
+            matched.append(name)
+    return matched
+
+
+@app.agent(user_tags_changelog_topic)
+async def recompute_recommendations(stream):
+    async for msg in stream:
+        try:
+            key = stream.current_event.key
+            if isinstance(key, (bytes, bytearray)):
+                key = key.decode("utf-8")
+
+            data = json.loads(msg) if isinstance(msg, (bytes, bytearray)) else msg
+            if not isinstance(data, dict):
+                print(f"[RECO-SKIP] unexpected value type: {type(data)}")
+                continue
+
+            username = data.get("USERNAME") or data.get("username") or key
+            all_tags = data.get("ALL_TAGS") or data.get("all_tags") or []
+            if not username:
+                print(f"[RECO-SKIP] no username in msg: key={key!r} data={data!r}")
+                continue
+
+            products = await find_products_by_tags(all_tags)
+            await recommendations_topic.send(
+                key=username,
+                value=json.dumps(
+                    {"recomendations": products},
+                    ensure_ascii=False,
+                ).encode("utf-8"),
+            )
+            print(f"[RECO] {username!r} -> {len(products)} products")
+        except Exception as e:
+            print(f"[RECO-ERROR] {e!r}")

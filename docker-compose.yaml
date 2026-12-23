@@ -234,7 +234,11 @@ services:
     image: bitnamilegacy/schema-registry:7.6
     ports:
       - "127.0.0.1:8081:8081"
-    depends_on: [ kafka-0-1, kafka-1-1, kafka-2-1 ]
+    depends_on:
+      kafka-0-1: { condition: service_started }
+      kafka-1-1: { condition: service_started }
+      kafka-2-1: { condition: service_started }
+      kafka-init: { condition: service_completed_successfully }
     environment:
 
       SCHEMA_REGISTRY_LISTENERS: "http://0.0.0.0:8081"
@@ -267,7 +271,11 @@ services:
     image: bitnamilegacy/schema-registry:7.6
     ports:
       - "127.0.0.1:8082:8081"
-    depends_on: [ kafka-0-2, kafka-1-2, kafka-2-2 ]
+    depends_on:
+      kafka-0-2: { condition: service_started }
+      kafka-1-2: { condition: service_started }
+      kafka-2-2: { condition: service_started }
+      kafka-init-2: { condition: service_completed_successfully }
     environment:
 
       SCHEMA_REGISTRY_LISTENERS: "http://0.0.0.0:8081"
@@ -455,11 +463,12 @@ services:
       - "9875:9875"
       - "9876:9876"
     depends_on:
-      - kafka-0-1
-      - kafka-1-1
-      - kafka-2-1
-      - schema-registry-1
-      - postgres
+      kafka-0-1: { condition: service_started }
+      kafka-1-1: { condition: service_started }
+      kafka-2-1: { condition: service_started }
+      schema-registry-1: { condition: service_started }
+      postgres: { condition: service_started }
+      kafka-init: { condition: service_completed_successfully }
     environment:
       CONNECT_BOOTSTRAP_SERVERS: "kafka-0-1:9092,kafka-1-1:9092,kafka-2-1:9092"
       CONNECT_REST_PORT: 8083
@@ -521,7 +530,7 @@ services:
       CONNECT_VALUE_CONVERTER_SCHEMA_REGISTRY_URL: 'http://schema-registry-1:8081'
 
       # Пути к плагинам
-      CONNECT_PLUGIN_PATH: /kafka-connect,/etc/kafka-connect/jars
+      CONNECT_PLUGIN_PATH: /etc/kafka-connect/jars
     volumes:
       - ./confluent-hub-components/:/etc/kafka-connect/jars
       - ./certs/connect.keystore.p12:/certs/keystore.p12:ro
@@ -539,6 +548,7 @@ services:
     container_name: filter-service
     restart: unless-stopped
     environment:
+      PG_CONNINFO: "postgresql://postgres-user:postgres-pw@postgres:5432/shop"
       KAFKA_SSL_KEYSTORE: "/certs/filter-service.keystore.p12"
       KAFKA_BROKER: "kafka-0-1:9092"
       KAFKA_PRODUCER_BROKERS: "kafka-0-1:9092,kafka-1-1:9092,kafka-2-1:9092"
@@ -883,6 +893,29 @@ services:
     command:
       - '--config.file=/etc/alertmanager/alertmanager.yml'
       - '--storage.path=/alertmanager'
+    networks:
+      - proxynet
+
+  alert-webhook:
+    image: alpine:3.19
+    container_name: alert-webhook
+    restart: unless-stopped
+    entrypoint: [ "/bin/sh", "-c" ]
+    command:
+      - |
+        apk add --no-cache python3 && \
+        python3 -c "
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(n)
+                print('ALERT:', body.decode('utf-8', 'replace'))
+                self.send_response(200); self.end_headers()
+        HTTPServer(('0.0.0.0', 5001), H).serve_forever()
+        "
+    ports:
+      - "127.0.0.1:5001:5001"
     networks:
       - proxynet
 

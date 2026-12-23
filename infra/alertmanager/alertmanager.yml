@@ -18,10 +18,10 @@ route:
 receivers:
   - name: 'default-webhook'
     webhook_configs:
-      - url: 'http://webhook-receiver:8080/alert'
+      - url: 'http://alert-webhook:5001/'
         send_resolved: true
 
   - name: 'critical-webhook'
     webhook_configs:
-      - url: 'http://webhook-receiver:8080/alert/critical'
+      - url: 'http://alert-webhook:5001/'
         send_resolved: true

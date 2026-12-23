@@ -72,7 +72,7 @@ run_ksql("""CREATE STREAM IF NOT EXISTS user_search_tags_s (
     REPLICAS=3
 );""")
 
-run_ksql("""CREATE TABLE user_tags
+run_ksql("""CREATE TABLE IF NOT EXISTS user_tags
 WITH (
     KAFKA_TOPIC='user_tags',
     PARTITIONS=3,
@@ -85,6 +85,17 @@ SELECT
 FROM user_search_tags_s
 GROUP BY username
 EMIT CHANGES;""")
+
+run_ksql("""CREATE SOURCE TABLE IF NOT EXISTS recommendations (
+    username VARCHAR PRIMARY KEY,
+    recomendations ARRAY<VARCHAR>
+) WITH (
+    KAFKA_TOPIC='recommendations',
+    VALUE_FORMAT='JSON',
+    KEY_FORMAT='KAFKA',
+    PARTITIONS=3,
+    REPLICAS=3
+);""")
 
 print("ksqldb init complete.")
 EOF

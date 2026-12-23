@@ -18,6 +18,8 @@ MIRRORMAKER="User:mirrormaker"
 UI_1="User:ui-1"
 UI_2="User:ui-2"
 KSQL="User:ksqldb"
+SHOP_API="User:shop-api"
+CLIENT_API="User:client-api"
 
 echo "waiting for kafka to accept connections..."
 until kafka-topics.sh --bootstrap-server "$BOOTSTRAP" \
@@ -49,23 +51,29 @@ create_compact_topic() {
     --config cleanup.policy=compact
 }
 
-for topic in products recommendations find_product filtered_products; do
+# ── Бизнес-топики (кроме recommendations) ────────────────────
+for topic in products find_product filtered_products; do
   create_topic "$topic"
 done
 
-# user_search_tags — событийный поток для ksqlDB STREAM.
-# Политика delete (не compact): иначе компакция удалит старые теги
-# одного пользователя, и COLLECT_SET потеряет историю.
-# Changelog таблицы user_tags ksqlDB сам создаёт compacted.
-create_topic "user_search_tags"
+# ── recommendations — compact (changelog ksqlDB-таблицы) ─────
+create_topic "recommendations" --config cleanup.policy=compact
 
-# Если топик ранее был создан compacted — приводим к delete (идемпотентно).
+# ── user_search_tags — поток тегов, delete-политика ──────────
+# Политика delete обязательна: иначе компакция со временем удалит
+# старые теги пользователя, и COLLECT_SET потеряет историю.
+create_topic "user_search_tags" \
+  --config cleanup.policy=delete \
+  --config retention.ms=604800000
+
+# Идемпотентно: если топик ранее был создан compacted —
+# возвращаем к delete (иначе COLLECT_SET теряет историю).
 kafka-configs.sh --bootstrap-server "$BOOTSTRAP" \
   --command-config "$CLIENT_CONFIG" \
   --entity-type topics --entity-name user_search_tags \
   --alter --add-config cleanup.policy=delete,retention.ms=604800000
 
-# Schema Registry и Kafka Connect
+# ── Schema Registry и Kafka Connect ──────────────────────────
 create_compact_topic "_schemas"
 create_compact_topic "connect-config-storage"
 create_compact_topic "connect-offset-storage"
@@ -83,6 +91,19 @@ add_acl() {
 echo "adding ACLs..."
 
 # ============================================================
+# ShopAPI / ClientAPI — отдельные principal'ы
+# ============================================================
+if [[ "$CLUSTER_ROLE" == "source" ]]; then
+  add_acl --allow-principal "$SHOP_API" \
+    --operation Write --operation Describe \
+    --topic products
+
+  add_acl --allow-principal "$CLIENT_API" \
+    --operation Write --operation Describe \
+    --topic find_product
+fi
+
+# ============================================================
 # filter-service
 # ============================================================
 add_acl --allow-principal "$FILTER" \
@@ -92,10 +113,6 @@ add_acl --allow-principal "$FILTER" \
 add_acl --allow-principal "$FILTER" \
   --operation Write --operation Describe \
   --topic filtered_products
-
-add_acl --allow-principal "$FILTER" \
-  --operation Write --operation Describe \
-  --topic find_product
 
 add_acl --allow-principal "$FILTER" \
   --operation Read \
@@ -122,8 +139,13 @@ add_acl --allow-principal "$RECOMMENDATION" \
   --operation Write --operation Describe \
   --topic user_search_tags
 
-# group: Faust app_id = recomendation_service (подчёркивание).
-# На всякий случай даём и вариант с дефисом.
+# Читает changelog ksqlDB-таблицы user_tags (только на target)
+if [[ "$CLUSTER_ROLE" == "target" ]]; then
+  add_acl --allow-principal "$RECOMMENDATION" \
+    --operation Read --operation Describe \
+    --topic user_tags
+fi
+
 add_acl --allow-principal "$RECOMMENDATION" --operation Read --group recomendation_service
 add_acl --allow-principal "$RECOMMENDATION" --operation Read --group recomendation-service
 
@@ -132,37 +154,37 @@ add_acl --allow-principal "$RECOMMENDATION" \
   --topic recomendation_service-__assignor-__leader
 
 # ============================================================
-# ksqlDB — только на target-кластере (аналитика читает target)
+# ksqlDB — только на target-кластере
 # ============================================================
 if [[ "$CLUSTER_ROLE" == "target" ]]; then
   add_acl --allow-principal "$KSQL" --operation Describe --cluster
   add_acl --allow-principal "$KSQL" --operation DescribeConfigs --cluster
 
-  # входной stream: Read + Describe + DescribeConfigs (обязательно!)
   add_acl --allow-principal "$KSQL" \
     --operation Read --operation Describe --operation DescribeConfigs \
     --topic user_search_tags
 
-  # выходная таблица
   add_acl --allow-principal "$KSQL" \
     --operation Read --operation Write --operation Create \
     --operation Describe --operation DescribeConfigs \
     --operation Alter --operation AlterConfigs \
     --topic user_tags
 
-  # internal топики ksqlDB
+  # ksqlDB source-таблица читает топик recommendations (его пишет recommend-service)
+  add_acl --allow-principal "$KSQL" \
+    --operation Read --operation Describe --operation DescribeConfigs \
+    --topic recommendations
+
   add_acl --allow-principal "$KSQL" \
     --operation All \
     --topic _confluent-ksql- \
     --resource-pattern-type prefixed
 
-  # consumer group
   add_acl --allow-principal "$KSQL" \
     --operation Read \
     --group _confluent-ksql- \
     --resource-pattern-type prefixed
 
-  # transactional id (нужен для CREATE STREAM/TABLE)
   add_acl --allow-principal "$KSQL" \
     --operation Describe \
     --transactional-id ksql_service_1
@@ -171,6 +193,19 @@ if [[ "$CLUSTER_ROLE" == "target" ]]; then
     --operation Write \
     --transactional-id ksql_service_1
 fi
+
+# ============================================================
+# Schema Registry — ACLs on its own cluster
+# ============================================================
+if [[ "$CLUSTER_ROLE" == "source" ]]; then
+  SR="$SCHEMA_REGISTRY_1"
+else
+  SR="$SCHEMA_REGISTRY_2"
+fi
+
+add_acl --allow-principal "$SR" --operation All --topic _schemas
+add_acl --allow-principal "$SR" --operation Read --group schema-registry
+add_acl --allow-principal "$SR" --operation Describe --operation DescribeConfigs --cluster
 
 # ============================================================
 # Kafka Connect
@@ -254,8 +289,6 @@ if [[ "$CLUSTER_ROLE" == "target" ]]; then
   add_acl --allow-principal "$MIRRORMAKER" \
     --operation Read --operation Describe \
     --group mirrormaker2-cluster
-
-
 fi
 
 echo "ACLs added."

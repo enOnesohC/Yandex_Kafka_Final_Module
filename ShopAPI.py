@@ -14,7 +14,7 @@ def _ssl_config() -> dict:
     SSL-конфиг для confluent_kafka (librdkafka), с дефолтами под локальный запуск с хоста.
     Все пути можно переопределить через env.
     """
-    keystore    = os.getenv("KAFKA_SSL_KEYSTORE", "certs/filter-service.keystore.p12")
+    keystore    = os.getenv("KAFKA_SSL_KEYSTORE", "certs/shop-api.keystore.p12")
     keystore_pw = os.getenv("KAFKA_SSL_KEYSTORE_PASSWORD", "password")
     ca_file     = os.getenv("KAFKA_SSL_CAFILE", "certs/ca.crt")
     return {
